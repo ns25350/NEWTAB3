@@ -1,23 +1,22 @@
-/* Only the local application shell is cached. External API calls remain uncached. */
-'use strict';
-const CACHE='newtab-original-shell-wallpaper-10';
-const RELEASE='20261117-wallpaper-10';
-const SHELL=['./','./index.html',...['style.css','features.css','settings.css','glass.css','drawer.js','core.js','icons.js','icons.css','app.js'].map(path=>'./'+path+'?v='+RELEASE),'./icon.svg','./assets/landscape.svg','./assets/landscape-dark.svg','./assets/wallpaper.png','./vendor/cupertino-pane/cupertino-pane.min.js?v=1.5.4'];
-const shellPaths=new Set(SHELL.map(path=>new URL(path,self.location.href).pathname));
-self.addEventListener('install',event=>{
- event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));
-});
-self.addEventListener('activate',event=>{
- event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('newtab-original-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
-});
-self.addEventListener('fetch',event=>{
- const request=event.request,url=new URL(request.url);
- if(request.method!=='GET'||url.origin!==self.location.origin||!shellPaths.has(url.pathname))return;
- event.respondWith(fetch(request,{cache:'no-cache'}).then(response=>{
-  if(response.ok){const copy=response.clone();event.waitUntil(caches.open(CACHE).then(cache=>cache.put(request,copy)))}
-  return response;
- }).catch(async()=>{
-  const cache=await caches.open(CACHE);
-  return await cache.match(request,{ignoreSearch:true})||(request.mode==='navigate'?await cache.match('./index.html'):null)||Response.error();
- }));
-});
+// Store only this app's shell. Class schedules are handled separately by the app.
+const CACHE = 'newtab-original-shell-clock-2'
+const files = ['./', './index.html', './app.js?v=2', './style.css?v=2', './icon.svg', './assets/inter.woff2']
+const urls = new Set(files.map(file => new URL(file, self.location.href).href))
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(store => store.addAll(files)).then(() => self.skipWaiting()))
+})
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith('newtab-original-shell-') && name !== CACHE) await caches.delete(name)
+    }
+    await self.clients.claim()
+  })())
+})
+self.addEventListener('fetch', event => {
+  const { request } = event
+  if (request.method !== 'GET' || !urls.has(request.url)) return
+  event.respondWith(fetch(request, { cache: 'no-cache' }).catch(async () =>
+    (await caches.open(CACHE)).match(request)))
+})

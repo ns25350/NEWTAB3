@@ -1,0 +1,298 @@
+import { createRoot } from 'react-dom/client'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import {
+  ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon, Edit02Icon,
+  EllipsisIcon, RefreshIcon, Settings02Icon
+} from '@hugeicons/core-free-icons'
+import {
+  GlassMenu, GlassMenuTrigger, GlassMenuContent, GlassMenuItem,
+  GlassMenuCheckboxItem, GlassMenuSeparator
+} from '@/components/liquid-glass/glass-menu'
+import {
+  GlassDialog, GlassDialogContent, GlassDialogTitle, GlassDialogDescription,
+  GlassDialogFooter, GlassDialogClose
+} from '@/components/liquid-glass/glass-dialog'
+import {
+  CACHE, CLASSES, SETTINGS, TIMES, WEEKDAYS, currentPeriod, dateAt, hhmm,
+  lessonKey, preferences, read, remoteSubjects, save, subjects, two
+} from '../core.js'
+
+const TIMETABLE_URL = 'https://johou7-275be-default-rtdb.firebaseio.com/timetable.json'
+const HALF_HOUR = 30 * 60 * 1000
+
+function useTimetable() {
+  const [cached, setCached] = useState(() => read(CACHE))
+  const [status, setStatus] = useState('ready')
+  const busy = useRef(false)
+  const refresh = useCallback(async () => {
+    if (busy.current) return
+    busy.current = true
+    setStatus('loading')
+    try {
+      const response = await fetch(TIMETABLE_URL, {
+        cache: 'no-store', signal: AbortSignal.timeout(10000), referrerPolicy: 'no-referrer'
+      })
+      if (!response.ok) throw new Error()
+      const data = await response.json()
+      if (!data?.schedules || typeof data.schedules !== 'object') throw new Error()
+      const value = { at: Date.now(), data }
+      setCached(value)
+      save(CACHE, value)
+      setStatus('ready')
+      return true
+    } catch {
+      setStatus('offline')
+      return false
+    } finally {
+      busy.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const fresh = cached?.data?.schedules && Date.now() - cached.at < HALF_HOUR
+    if (!fresh) refresh()
+    const timer = setInterval(refresh, HALF_HOUR)
+    window.addEventListener('online', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', refresh)
+    }
+  }, [refresh])
+
+  return { data: cached?.data, status, refresh }
+}
+
+function useClock(interval) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    let timer
+    function tick() {
+      clearTimeout(timer)
+      const time = new Date()
+      setNow(time)
+      if (!document.hidden) timer = setTimeout(tick, interval - time.getTime() % interval)
+    }
+    tick()
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [interval])
+  return now
+}
+
+// Draw the contours once, independently of the clock.
+const contours = (
+  <svg className="contours" viewBox="0 0 1440 340" preserveAspectRatio="none" aria-hidden="true">
+    {Array.from({ length: 100 }, (_, i) => {
+      const t = i / 99
+      return <path key={i} d={`M-10 ${50 + 320*t}
+        C ${155 + 185*t} ${-40 + 460*t}, ${278 + 52*t} ${380 - 355*t}, 660 ${272 - 30*t}
+        S 1160 ${180 + 370*t}, 1450 ${220 - 133*t}`} />
+    })}
+  </svg>
+)
+
+function Clock({ seconds }) {
+  const now = useClock(seconds ? 1000 : 60000)
+  const s = now.getSeconds()
+  const time = hhmm(now)
+  const value = seconds ? time + ':' + two(s) : time
+  return (
+    <section className="clock" aria-label="現在時刻">
+      <p className="date">
+        {now.getMonth()+1}月{now.getDate()}日<span>{WEEKDAYS[now.getDay()]}曜日</span>
+      </p>
+      <time className="digits" dateTime={value} aria-label={value}>
+        {time.slice(0,2)}<span className="colon">:</span>{time.slice(-2)}
+      </time>
+      {seconds && <div className="seconds" aria-hidden="true">
+        <div className="scale">
+          {Array.from({ length: 60 }, (_, i) =>
+            <i key={i} className={i === s ? 'needle' : i < s ? 'past' : ''} />)}
+        </div>
+        <span>{two(s)}</span>
+      </div>}
+    </section>
+  )
+}
+
+function Timetable({ date, offset, changeDay, times, current, names, className }) {
+  const label = ['今日', '明日'][offset] ??
+    (offset === -1 ? '昨日' : `${date.getMonth()+1}/${date.getDate()} (${WEEKDAYS[date.getDay()]})`)
+  return (
+    <section className="schedule" aria-labelledby="schedule-title">
+      <header>
+        <h1 id="schedule-title">時間割</h1>
+        <span className="class-name">{className}組</span>
+        <div className="days">
+          <button aria-label="前の日" onClick={() => changeDay(offset - 1)}><HugeiconsIcon icon={ArrowLeft01Icon} /></button>
+          <span aria-live="polite">
+            {offset === 0 ? label :
+              <button aria-label={label + '、今日に戻る'} onClick={() => changeDay(0)}>{label}</button>}
+          </span>
+          <button aria-label="次の日" onClick={() => changeDay(offset + 1)}><HugeiconsIcon icon={ArrowRight01Icon} /></button>
+        </div>
+      </header>
+      <ol className={names.some(Boolean) ? 'has-subjects' : ''}>
+        {times.map(([start, end], i) => (
+          <li key={i} aria-current={current === i ? 'time' : undefined}>
+            <span className="period">{i + 1}<span>限</span></span>
+            <span className="subject">{names[i]}</span>
+            {current === i && <span className="live" aria-hidden="true"><i/><i/><i/><i/></span>}
+            <span className="range"><time>{start}</time><span>–</span><time>{end}</time></span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function Menu({ settings, update, open, status, source, refresh }) {
+  return (
+    <div className="corner">
+      <GlassMenu>
+        <GlassMenuTrigger aria-label="メニュー" className="w-12 px-0! [&_svg]:size-6! focus-visible:ring-current!">
+          <HugeiconsIcon icon={EllipsisIcon} />
+        </GlassMenuTrigger>
+        <GlassMenuContent align="end" className="min-w-[224px]">
+          <GlassMenuItem onSelect={() => open('edit')}>
+            <HugeiconsIcon icon={Edit02Icon} />時間割を編集
+          </GlassMenuItem>
+          <GlassMenuItem onSelect={() => open('settings')}>
+            <HugeiconsIcon icon={Settings02Icon} />クラスと授業時間
+          </GlassMenuItem>
+          <GlassMenuCheckboxItem value="seconds" checked={settings.seconds}
+            onCheckedChange={seconds => update({ ...settings, seconds })}>
+            <HugeiconsIcon icon={Clock01Icon} />秒を表示
+          </GlassMenuCheckboxItem>
+          <GlassMenuSeparator />
+          <GlassMenuItem onSelect={refresh} disabled={status === 'loading'}>
+            <HugeiconsIcon icon={RefreshIcon} />{status === 'loading' ? '更新中…' : '時間割を更新'}
+          </GlassMenuItem>
+          {source && <p className="px-3.5 pt-1 pb-2 text-xs opacity-75">{source}</p>}
+        </GlassMenuContent>
+      </GlassMenu>
+    </div>
+  )
+}
+
+function Editor({ draft, close, submit }) {
+  const [values, setValues] = useState(draft)
+  const [error, setError] = useState('')
+  const editing = draft.mode === 'edit'
+  const update = change => setValues({ ...values, ...change })
+  function commit(event) {
+    event.preventDefault()
+    if (!submit(values)) setError('保存できませんでした。ブラウザの保存設定を確認してください。')
+  }
+  return (
+    <GlassDialog open onOpenChange={open => { if (!open) close() }}>
+      <GlassDialogContent tint={0.88} className="editor">
+        <GlassDialogTitle>{editing ? `${WEEKDAYS[draft.day]}曜日の時間割 · ${draft.className}組` : 'クラスと授業時間'}</GlassDialogTitle>
+        <GlassDialogDescription>
+          {editing ? 'この端末で毎週表示します。すべて空欄で保存すると配信内容に戻ります。' : '選択したクラスの時間割を表示します。'}
+        </GlassDialogDescription>
+        <form onSubmit={commit} className="edit-form">
+          <div className="fields">
+            {editing ? values.names.map((name, i) =>
+              <label key={i}>
+                {i+1}限
+                <input value={name} placeholder="科目名" maxLength={80}
+                  onChange={event => update({ names: values.names.map((v, j) => i === j ? event.target.value : v) })} />
+              </label>
+            ) : <>
+              <label>クラス
+                <select value={values.className} onChange={e => update({ className: e.target.value })}>
+                  {CLASSES.map(c => <option key={c} value={c}>{c}組</option>)}
+                </select>
+              </label>
+              <label>授業時間
+                <select value={values.preset} onChange={e => update({ preset: e.target.value })}>
+                  <option value="50">50分授業</option>
+                  <option value="45">45分授業</option>
+                  {values.customTimes && <option value="custom">以前の設定</option>}
+                </select>
+              </label>
+            </>}
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <GlassDialogFooter>
+            <GlassDialogClose>キャンセル</GlassDialogClose>
+            <GlassDialogClose variant="solid" className="confirm" type="submit">保存</GlassDialogClose>
+          </GlassDialogFooter>
+        </form>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+}
+
+function App() {
+  const now = useClock(60000)
+  const [settings, setSettings] = useState(() => preferences())
+  const [offset, changeDay] = useState(0)
+  const [draft, setDraft] = useState(null)
+  const [notice, setNotice] = useState('')
+  const { data, status, refresh } = useTimetable()
+  const { className, preset, customTimes } = settings
+  const times = preset === 'custom' ? customTimes : TIMES[preset]
+  const date = dateAt(now, offset)
+  const day = date.getDay()
+  const key = lessonKey(day, className)
+  const local = read(key)
+  const names = local ? subjects(local) : remoteSubjects(data, day, className)
+  let source = ''
+  if (local) source = 'この端末で編集した科目を表示中'
+  else if (status === 'offline') source = data ? '前回取得した時間割を表示中' : '未接続のため授業時刻のみ表示中'
+  else if (status === 'ready' && !names.some(Boolean)) source = 'この曜日の科目は未登録です'
+  const messageTimer = useRef()
+
+  function inform(message) {
+    clearTimeout(messageTimer.current)
+    setNotice(message)
+    messageTimer.current = setTimeout(() => setNotice(''), 3200)
+  }
+  function update(next) {
+    const ok = save(SETTINGS, next)
+    if (ok) setSettings(next)
+    else if (!draft) inform('設定を保存できませんでした')
+    return ok
+  }
+  function close() {
+    setDraft(null)
+    document.querySelector('.corner button')?.focus({ preventScroll: true })
+  }
+  function submit(values) {
+    if (values.mode === 'edit') {
+      const entries = subjects(values.names)
+      if (!save(values.key, entries.some(Boolean) ? entries : null)) return false
+    } else if (!update({ ...settings, className: values.className, preset: values.preset })) return false
+    close()
+    return true
+  }
+  async function reload() {
+    const ok = await refresh()
+    inform(ok ? '時間割を更新しました' : '科目を取得できませんでした')
+  }
+  return (
+    <>
+      {contours}
+      <Menu settings={settings} update={update} status={status} source={source} refresh={reload}
+        open={mode => setDraft({ ...settings, mode, key, day, names })} />
+      <main>
+        <Clock seconds={settings.seconds} />
+        <Timetable date={date} offset={offset} changeDay={changeDay} times={times}
+          names={names} className={className} current={offset === 0 ? currentPeriod(times, now) : -1} />
+      </main>
+      {draft && <Editor draft={draft} close={close} submit={submit} />}
+      <div className="notice" role="status">{notice}</div>
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)
+if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})
+}
