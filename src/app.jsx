@@ -9,6 +9,7 @@ import {
   GlassMenu, GlassMenuTrigger, GlassMenuContent, GlassMenuItem,
   GlassMenuCheckboxItem, GlassMenuSeparator
 } from '@/components/liquid-glass/glass-menu'
+import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
 import {
   GlassDialog, GlassDialogContent, GlassDialogTitle, GlassDialogDescription,
   GlassDialogFooter, GlassDialogClose
@@ -159,16 +160,25 @@ function Timetable({ date, offset, changeDay, times, current, names, className }
   return (
     <section className="schedule" aria-labelledby="schedule-title">
       <header>
-        <h1 id="schedule-title">時間割</h1>
-        <span className="class-name">{className}組</span>
-        <div className="days">
-          <button aria-label="前の日" onClick={() => changeDay(offset - 1)}><HugeiconsIcon icon={ArrowLeft01Icon} /></button>
-          <span aria-live="polite">
-            {offset === 0 ? label :
-              <button aria-label={label + '、今日に戻る'} onClick={() => changeDay(0)}>{label}</button>}
-          </span>
-          <button aria-label="次の日" onClick={() => changeDay(offset + 1)}><HugeiconsIcon icon={ArrowRight01Icon} /></button>
+        <div className="schedule-heading">
+          <h1 id="schedule-title">時間割</h1>
+          <span className="class-name">{className}組</span>
         </div>
+        <GlassButtonGroup className="days" aria-label="時間割の日付" size="lg" material="clear" tempo="quick">
+          <GlassButtonGroupItem aria-label="前の日" className="px-0! focus-visible:ring-current!"
+            onClick={() => changeDay(offset - 1)}>
+            <HugeiconsIcon icon={ArrowLeft01Icon} />
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem className="day-label px-0! aria-disabled:opacity-100! focus-visible:ring-current!"
+            aria-live="polite" aria-label={offset === 0 ? label : label + '、今日に戻る'}
+            disabled={offset === 0} onClick={() => changeDay(0)}>
+            {label}
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem aria-label="次の日" className="px-0! focus-visible:ring-current!"
+            onClick={() => changeDay(offset + 1)}>
+            <HugeiconsIcon icon={ArrowRight01Icon} />
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
       </header>
       <ol ref={list} className={names.some(Boolean) ? 'has-subjects' : ''}>
         {times.map(([start, end], i) => (

@@ -140,28 +140,19 @@ main {
   container-type: inline-size;
   --inset: clamp(.875rem, 1.6vw, 1.875rem);
 }
-.schedule header, .days, .schedule li, .range, .live { display: flex; align-items: center }
-.schedule header { padding: 0 .1rem 1em var(--inset); gap: 1em; flex-wrap: wrap }
+.schedule header, .schedule-heading, .schedule li, .range, .live { display: flex; align-items: center }
+.schedule header { padding: 0 min(var(--inset), 5cqw) 1em; gap: 1em; flex-wrap: wrap }
+.schedule-heading { flex: 1; gap: inherit; flex-wrap: wrap; row-gap: 0; white-space: nowrap }
 .schedule h1 {
   font-size: clamp(1.375rem, 2vw, 2.125rem);
   letter-spacing: .04em;
   font-weight: 650;
 }
 .class-name { font-size: clamp(.875rem, 1.1vw, 1.125rem); color: var(--muted) }
-.days { margin-left: auto }
-.days button, .days > span {
-  border-radius: 2rem;
-  display: grid;
-  place-items: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  font-size: clamp(.938rem, 1.18vw, 1.25rem);
-  font-weight: 500;
-  transition: background .14s, transform .14s;
-}
+.days button { font-size: min(.9375rem, 10cqw); min-width: min(2.5rem, 14cqw) }
+/* Reserve room for a two-digit month and day so the arrows stay put. */
+.day-label { width: 5.4em; font-weight: 550 }
 .days svg { width: 1.35em; height: 1.35em }
-.days button:hover { background: var(--hover) }
-.days button:active { transform: scale(.93) }
 .schedule li {
   position: relative;
   gap: 1em;
@@ -265,8 +256,9 @@ main {
   .schedule li { gap: .5em; padding-inline: .65em }
   .has-subjects .range { font-size: .76em }
   .schedule header { gap: .4rem }
-  .days { font-size: .875rem }
-  .days button, .days > span { min-width: 40px }
+}
+@container (width < 22rem) {
+  .schedule h1 { line-height: 1.25 }
 }
 @container (width < 17rem) {
   .schedule li { flex-wrap: wrap; row-gap: .25em }
@@ -309,5 +301,4 @@ main {
 }
 @media (prefers-reduced-motion: reduce) {
   .live i { animation: none }
-  .days button { transition: none }
 }

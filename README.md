@@ -36,6 +36,6 @@ python3 -m http.server 8008 --bind 127.0.0.1
 
 ## Liquid Glass
 
-[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf) の [スキル](.agents/skills/liquid-glass/SKILL.md) と、[Menu](https://liquidglass.onemorethink.dev/docs/menu)・Dialog に必要な原本を同梱しています。コンポーネントは `src/components/liquid-glass/` に無改変で収録し、WebGL 2 が使えない場合は同ライブラリのフォールバックを使用します。
+[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf) の [スキル](.agents/skills/liquid-glass/SKILL.md) と、[Menu](https://liquidglass.onemorethink.dev/docs/menu)・[Button Group](https://liquidglass.onemorethink.dev/docs/button-group)・Dialog に必要な原本を同梱しています。コンポーネントは `src/components/liquid-glass/` に無改変で収録し、WebGL 2 が使えない場合は同ライブラリのフォールバックを使用します。
 
 [MITライセンス](LICENSE) · [同梱ライブラリ](THIRD_PARTY_NOTICES.txt) · [Inter](assets/Inter-LICENSE.txt)
