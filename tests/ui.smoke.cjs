@@ -39,6 +39,53 @@ async function menu(page, action) {
   await page.getByRole('menu').waitFor()
   if (action) await page.getByText(action, { exact:true }).click()
 }
+async function checkMotion(page) {
+  // Observe transitions at the instant they start, even on a slow software renderer.
+  await page.evaluate(() => {
+    window.changedDigits = []
+    document.addEventListener('animationstart', e => {
+      if (e.animationName === 'resolve') {
+        const digit = e.target.closest('.digit')
+        window.changedDigits.push(digit.dataset.from + digit.textContent)
+      }
+    })
+  })
+  const advance = async (time, changes) => {
+    await page.clock.setFixedTime(new Date('2026-09-07T' + time + '+09:00'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await page.waitForFunction(n => window.changedDigits.length >= n, changes.length)
+    assert.deepEqual(await page.evaluate(() => window.changedDigits.splice(0).sort()), changes.sort())
+    assert.equal(await page.locator('.digits').getAttribute('datetime'), time)
+  }
+  await advance('10:26:38', ['78'])
+  await advance('10:27:00', ['67', '30', '80'])
+  await advance('11:00:00', ['01', '20', '70'])
+  await page.locator('.digit[data-from]').first().waitFor({ state:'detached' })
+  pass('Hour, minute and second changes dissolve only the digits that change')
+
+  const rows = await page.evaluate(async () => {
+    const next = document.querySelector('[aria-label="次の日"]')
+    const back = document.querySelector('[aria-label="前の日"]')
+    const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const animations = () => [...document.querySelectorAll('.schedule li')].flatMap(row => row.getAnimations())
+    next.click()
+    await frames()
+    const forward = animations()
+    back.click()
+    await frames()
+    const reverse = animations()
+    await Promise.all(reverse.map(a => a.finished))
+    return {
+      forward: forward.length, reverse: reverse.length,
+      replaced: forward.every(a => a.playState === 'idle'),
+      blur: reverse.every(a => a.effect.getKeyframes()[0].filter.startsWith('blur(')),
+      settled: animations().length === 0
+    }
+  })
+  assert.deepEqual(rows, { forward:7, reverse:7, replaced:true, blur:true, settled:true })
+  assert.deepEqual(await page.locator('.subject').allTextContents(), monday)
+  pass('Day changes blur all seven rows and reverse cleanly on repeated navigation')
+}
 async function layout(page, width, height) {
   await page.setViewportSize({ width, height })
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
@@ -75,6 +122,8 @@ async function run(browser) {
   assert.equal(await page.locator('.subject').first().innerText(), '')
   await page.getByRole('button', {name:'次の日'}).click()
   pass('Day controls navigate both ways and distinguish today from another weekday')
+  await checkMotion(page)
+  await page.clock.setFixedTime(new Date('2026-09-07T10:26:37+09:00'))
 
   await menu(page)
   assert(await page.locator('[data-glass-popup]').isVisible())
@@ -111,6 +160,8 @@ async function run(browser) {
     if (!localStorage.getItem('homeGridStateV3')) localStorage.setItem('homeGridStateV3', value)
   }, legacy)
   await visit(mobile)
+  assert.equal(await mobile.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(255, 255, 255)')
+  assert.equal(await mobile.locator('.contours').count(), 0)
   assert.equal(await mobile.locator('.class-name').innerText(), '102組')
   assert.equal(await mobile.locator('.schedule li').count(), 7)
   assert.equal(await mobile.locator('.range time').nth(1).textContent(), '09:25')
@@ -130,7 +181,7 @@ async function run(browser) {
   await mobile.getByText('キャンセル').tap()
   await mobile.getByRole('dialog').waitFor({state:'hidden'})
   assert.equal(await mobile.locator('.subject').first().innerText(), '<img src=x>')
-  pass('Dark compact touch editing, cancel, offline persistence, text safety and legacy data')
+  pass('White background even in dark mode, compact touch editing, cancel, persistence and legacy data')
   await menu(mobile, '時間割を更新')
   await mobile.getByText('科目を取得できませんでした').waitFor()
   assert.equal(await mobile.locator('.subject').last().innerText(), '国語')
@@ -147,6 +198,12 @@ async function run(browser) {
   await layout(sizes,320,568)
   await layout(sizes,1440,900)
   assert.equal(await sizes.locator('.live i').first().evaluate(el => getComputedStyle(el).animationName),'none')
+  await sizes.getByRole('button', { name:'次の日' }).click()
+  await sizes.clock.setFixedTime(new Date('2026-09-07T10:27:00+09:00'))
+  await sizes.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await sizes.waitForFunction(() => document.querySelector('.digits').dateTime === '10:27:00')
+  assert.equal(await sizes.evaluate(() => document.querySelector('main').getAnimations({subtree:true})
+    .filter(a => a.effect.getKeyframes().some(frame => frame.filter)).length), 0)
   pass('Responsive layout, 200% text and reduced motion')
   await sizes.close()
 

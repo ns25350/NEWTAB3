@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon, Edit02Icon,
@@ -83,37 +83,47 @@ function useClock(interval) {
   return now
 }
 
-// Draw the contours once, independently of the clock.
-const contours = (
-  <svg className="contours" viewBox="0 0 1440 340" preserveAspectRatio="none" aria-hidden="true">
-    {Array.from({ length: 100 }, (_, i) => {
-      const t = i / 99
-      return <path key={i} d={`M-10 ${50 + 320*t}
-        C ${155 + 185*t} ${-40 + 460*t}, ${278 + 52*t} ${380 - 355*t}, 660 ${272 - 30*t}
-        S 1160 ${180 + 370*t}, 1450 ${220 - 133*t}`} />
-    })}
-  </svg>
-)
+// The old glyph is only a visual layer. The clock always exposes the new time.
+function Digit({ value }) {
+  const previous = useRef(value)
+  const glyph = useRef(null)
+  useLayoutEffect(() => {
+    const old = previous.current
+    previous.current = value
+    if (old === value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    glyph.current.dataset.from = old
+  }, [value])
+
+  return (
+    <span key={value} ref={glyph} className="digit" aria-hidden="true"
+      onAnimationEnd={e => { if (e.animationName === 'resolve') delete e.currentTarget.dataset.from }}>
+      <span>{value}</span>
+    </span>
+  )
+}
 
 function Clock({ seconds }) {
   const now = useClock(seconds ? 1000 : 60000)
   const s = now.getSeconds()
   const time = hhmm(now)
-  const value = seconds ? time + ':' + two(s) : time
+  const second = two(s)
+  const value = seconds ? time + ':' + second : time
   return (
     <section className="clock" aria-label="現在時刻">
       <p className="date">
         {now.getMonth()+1}月{now.getDate()}日<span>{WEEKDAYS[now.getDay()]}曜日</span>
       </p>
       <time className="digits" dateTime={value} aria-label={value}>
-        {time.slice(0,2)}<span className="colon">:</span>{time.slice(-2)}
+        <Digit value={time[0]} /><Digit value={time[1]} />
+        <span className="colon">:</span>
+        <Digit value={time[3]} /><Digit value={time[4]} />
       </time>
       {seconds && <div className="seconds" aria-hidden="true">
         <div className="scale">
           {Array.from({ length: 60 }, (_, i) =>
             <i key={i} className={i === s ? 'needle' : i < s ? 'past' : ''} />)}
         </div>
-        <span>{two(s)}</span>
+        <span className="second-value"><Digit value={second[0]} /><Digit value={second[1]} /></span>
       </div>}
     </section>
   )
@@ -122,6 +132,34 @@ function Clock({ seconds }) {
 function Timetable({ date, offset, changeDay, times, current, names, className }) {
   const label = ['今日', '明日'][offset] ??
     (offset === -1 ? '昨日' : `${date.getMonth()+1}/${date.getDate()} (${WEEKDAYS[date.getDay()]})`)
+  const list = useRef(null)
+  const day = date.getTime()
+  const content = JSON.stringify([className, times, names])
+  const previous = useRef({ day, content, current })
+  useLayoutEffect(() => {
+    const last = previous.current
+    previous.current = { day, content, current }
+    const direction = Math.sign(day - last.day)
+    const switching = direction !== 0 || content !== last.content
+    if (!switching && current === last.current) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // Keep navigation responsive and replace any unfinished motion on rapid taps.
+    const animations = []
+    for (const [i, row] of Array.from(list.current.children).entries()) {
+      if (!switching && i !== current && i !== last.current) continue
+      animations.push(row.animate([
+        { opacity: .22, filter: 'blur(7px)', transform: `translateX(${direction * 12}px) scale(.98)` },
+        { opacity: 1, filter: 'blur(0)', transform: 'translateX(0) scale(1)' }
+      ], {
+        duration: switching ? 330 : 240,
+        delay: switching ? i * 16 : 0,
+        easing: 'cubic-bezier(.2,.75,.25,1)',
+        fill: 'backwards'
+      }))
+    }
+    return () => animations.forEach(animation => animation.cancel())
+  }, [day, content, current])
+
   return (
     <section className="schedule" aria-labelledby="schedule-title">
       <header>
@@ -136,7 +174,7 @@ function Timetable({ date, offset, changeDay, times, current, names, className }
           <button aria-label="次の日" onClick={() => changeDay(offset + 1)}><HugeiconsIcon icon={ArrowRight01Icon} /></button>
         </div>
       </header>
-      <ol className={names.some(Boolean) ? 'has-subjects' : ''}>
+      <ol ref={list} className={names.some(Boolean) ? 'has-subjects' : ''}>
         {times.map(([start, end], i) => (
           <li key={i} aria-current={current === i ? 'time' : undefined}>
             <span className="period">{i + 1}<span>限</span></span>
@@ -278,7 +316,6 @@ function App() {
   }
   return (
     <>
-      {contours}
       <Menu settings={settings} update={update} status={status} source={source} refresh={reload}
         open={mode => setDraft({ ...settings, mode, key, day, names })} />
       <main>

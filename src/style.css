@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "./components/liquid-glass";
 @source "./app.jsx";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
   font-family: Inter;
@@ -10,13 +11,12 @@
 }
 
 :root {
-  color-scheme: light dark;
-  --paper: #fafafa;
+  color-scheme: only light;
+  --paper: #fff;
   --ink: #171717;
   --muted: #636363;
   --hairline: #0002;
   --hover: #0001;
-  --lines: #151515;
   --tick: #bdbdbd;
   background: var(--paper);
   color: var(--ink);
@@ -25,17 +25,6 @@
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   accent-color: var(--ink);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #141414;
-    --ink: #f5f5f5;
-    --muted: #b6b6b6;
-    --hairline: #fff3;
-    --hover: #fff2;
-    --lines: #eee;
-    --tick: #666;
-  }
 }
 ::selection { background: var(--ink); color: var(--paper) }
 button { cursor: pointer }
@@ -50,20 +39,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   min-height: 100svh;
   display: grid;
   align-items: center;
-  padding: max(5.5rem, env(safe-area-inset-top)) 0 max(7rem, 14svh);
-}
-.contours {
-  position: absolute;
-  z-index: -1;
-  width: 100%;
-  height: min(34svh, 26vw);
-  bottom: 0;
-  pointer-events: none;
-  fill: none;
-  stroke: var(--lines);
-  stroke-width: .75;
-  opacity: .42;
-  mask-image: linear-gradient(115deg, #000, #0009 45%, #0004 74%, #0009);
+  padding: max(5.5rem, env(safe-area-inset-top)) 0 max(5.5rem, env(safe-area-inset-bottom));
 }
 .corner {
   position: absolute;
@@ -126,6 +102,34 @@ main {
   line-height: 1;
   font-weight: 540;
   letter-spacing: -.04em;
+}
+.second-value { display: flex }
+.digit { position: relative; display: block }
+.digit > span { display: block }
+@media (prefers-reduced-motion: no-preference) {
+  .digits { --softness: .065em; --duration: 380ms }
+  .second-value { --softness: .15em; --duration: 250ms }
+  .digit[data-from]::before {
+    content: attr(data-from);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    animation: dissolve calc(var(--duration) * .48) cubic-bezier(.35,0,.45,1);
+  }
+  .digit[data-from] > span {
+    animation: resolve var(--duration) cubic-bezier(.25,.65,.25,1);
+  }
+  .scale i { transition: background-color .2s, height .2s, transform .2s }
+}
+@keyframes dissolve {
+  from { opacity: 1; filter: blur(0); transform: translateY(0) scale(1) }
+  to { opacity: 0; filter: blur(var(--softness)); transform: translateY(-.09em) scale(1.04) }
+}
+@keyframes resolve {
+  0%, 12% { opacity: 0; filter: blur(var(--softness)); transform: translateY(.09em) scale(.94) }
+  75% { opacity: 1; filter: blur(0); transform: translateY(-.005em) scale(1.005) }
+  100% { opacity: 1; filter: blur(0); transform: translateY(0) scale(1) }
 }
 .scale {
   flex: 1;
@@ -258,14 +262,12 @@ main {
 @media (max-width: 72rem) {
   main { width: 90vw; gap: 5vw; grid-template-columns: 1.1fr 1fr }
   .schedule header, .schedule li { gap: .7em }
-  .contours { height: min(29svh, 25vw) }
 }
 @media (max-width: 54rem), (max-aspect-ratio: 4/5) {
-  #root { padding: max(5rem, env(safe-area-inset-top)) 0 max(4rem, 16vw) }
+  #root { padding: max(5rem, env(safe-area-inset-top)) 0 max(2rem, env(safe-area-inset-bottom)) }
   .corner { top: max(.875rem, env(safe-area-inset-top)); right: max(1.25rem, env(safe-area-inset-right)) }
   main { grid-template-columns: 100%; width: min(91vw, 32rem); gap: clamp(2.4rem, 6svh, 4.75rem) }
   .clock { width: 93%; justify-self: center }
-  .contours { height: min(25vw, 10rem) }
   .schedule header { padding-bottom: .45rem; row-gap: .125rem }
   .schedule li { min-height: clamp(3rem, 6.6svh, 4.25rem) }
   .has-subjects .range { font-size: .78em }
@@ -285,7 +287,7 @@ main {
   .days { margin-inline: auto }
 }
 @media (max-height: 46rem) and (min-width: 54.01rem) {
-  #root { padding: 4.75rem 0 6rem }
+  #root { padding: 4.75rem 0 }
   .corner { top: 1rem }
 }
 @media (max-height: 43rem) and (max-width: 54rem) {
@@ -307,7 +309,6 @@ main {
   main { width: 92vw; grid-template-columns: 1fr 1.12fr; gap: 4vw }
   .schedule li { min-height: 2.4rem; padding-block: .4em; font-size: 1rem }
   .schedule header { padding-bottom: 0 }
-  .contours { height: 18svh }
 }
 @container (width < 18rem) {
   main { margin-top: 2.5rem }
@@ -317,7 +318,6 @@ main {
 }
 @media (prefers-contrast: more) {
   :root { --muted: var(--ink); --tick: var(--ink); --hairline: var(--ink) }
-  .contours { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
   .live i { animation: none }
