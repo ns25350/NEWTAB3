@@ -90,13 +90,44 @@ async function checkMotion(page) {
   assert.deepEqual(await page.locator('.subject').allTextContents(), monday)
   pass('Day changes blur all seven rows and reverse cleanly on repeated navigation')
 }
+async function checkLens(page) {
+  const lens = page.locator('.lesson-lens[data-glass-host]')
+  const active = page.locator('[aria-current=time] .subject')
+  const advance = async time => {
+    await page.clock.setFixedTime(new Date('2026-09-07T' + time + '+09:00'))
+    return lens.evaluate(async el => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const [motion] = el.getAnimations()
+      if (!motion) return false
+      const stretches = motion.effect.getKeyframes().some(frame => frame.transform.includes('scale'))
+      await motion.finished
+      return stretches
+    })
+  }
+  // The clock is at 11:00 after checkMotion. End third period, then start fourth.
+  assert(await advance('11:30:00'))
+  assert.equal(await active.count(), 0)
+  assert(await lens.isHidden())
+  assert(await advance('11:40:00'))
+  assert.equal(await active.innerText(), '化学基礎')
+  assert(await lens.isVisible())
+  const fourth = await lens.boundingBox()
+  // Resuming the tab during another period moves the same lens directly.
+  assert(await advance('13:15:00'))
+  assert.equal(await active.innerText(), '体育')
+  assert((await lens.boundingBox()).y > fourth.y)
+  pass('Liquid Glass contracts for breaks, expands at the next start and moves on clock jumps')
+}
 async function layout(page, width, height) {
   await page.setViewportSize({ width, height })
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
   const result = await page.evaluate(() => {
     const rect = q => document.querySelector(q).getBoundingClientRect()
     const a = rect('.clock'), b = rect('.schedule')
+    const glass = rect('.lesson-lens'), lesson = rect('[aria-current=time]')
     return {
+      aligned: Math.abs(glass.top - lesson.top) <= 1 && Math.abs(glass.height - lesson.height) <= 1,
       overflow: document.documentElement.scrollWidth > innerWidth,
       overlap: a.right > b.left && a.bottom > b.top,
       clipped: [...document.querySelectorAll('.clock,.range,.schedule li,.schedule header')]
@@ -104,7 +135,7 @@ async function layout(page, width, height) {
       visible: rect('.digits').left >= 0 && rect('.digits').right <= innerWidth
     }
   })
-  assert.deepEqual(result, { overflow:false, overlap:false, clipped:false, visible:true }, width + '×' + height)
+  assert.deepEqual(result, { aligned:true, overflow:false, overlap:false, clipped:false, visible:true }, width + '×' + height)
 }
 
 async function run(browser) {
@@ -138,7 +169,9 @@ async function run(browser) {
   assert.deepEqual(await page.locator('.subject').allTextContents(), monday)
   pass('Glass date toolbar supports keyboard navigation and return to today')
   await checkMotion(page)
+  await checkLens(page)
   await page.clock.setFixedTime(new Date('2026-09-07T10:26:37+09:00'))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 
   await menu(page)
   assert(await page.locator('[data-glass-popup]').isVisible())
@@ -224,6 +257,8 @@ async function run(browser) {
   await layout(sizes,1440,900)
   assert.equal(await sizes.locator('.live i').first().evaluate(el => getComputedStyle(el).animationName),'none')
   await sizes.getByRole('button', { name:'次の日' }).click()
+  assert(await sizes.locator('.lesson-lens').isHidden())
+  assert.equal(await sizes.locator('.lesson-lens').evaluate(el => el.getAnimations().length), 0)
   await sizes.clock.setFixedTime(new Date('2026-09-07T10:27:00+09:00'))
   await sizes.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await sizes.waitForFunction(() => document.querySelector('.digits').dateTime === '10:27:00')

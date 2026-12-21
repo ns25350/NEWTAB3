@@ -10,6 +10,7 @@ import {
   GlassMenuCheckboxItem, GlassMenuSeparator
 } from '@/components/liquid-glass/glass-menu'
 import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
+import { GlassLayer } from '@/components/liquid-glass/glass-layer'
 import {
   GlassDialog, GlassDialogContent, GlassDialogTitle, GlassDialogDescription,
   GlassDialogFooter, GlassDialogClose
@@ -126,10 +127,64 @@ function Clock({ seconds }) {
   )
 }
 
+const lessonOptics = { tintColor: '#aaa', saturation: 0, dispersion: 0, shadow: .62 }
+
+// One glass marker behind the list. Only the glass stretches, never the type.
+function useLessonLens(list, current) {
+  const lens = useRef(null)
+  const previous = useRef(-1)
+  useLayoutEffect(() => {
+    const glass = lens.current
+    const rows = list.current.children
+    const from = rows[previous.current]
+    const to = rows[current]
+    previous.current = current
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!to) {
+      if (!from || reduce) return
+      // Close towards the divider. A break has no active row.
+      const exit = glass.animate([
+        { visibility: 'visible', opacity: 1, transform: 'none' },
+        { visibility: 'visible', opacity: 0, transform: 'translateY(50%) scale(.65, .06)' }
+      ], { duration: 280, easing: 'cubic-bezier(.45,0,.6,1)' })
+      return () => exit.cancel()
+    }
+
+    // Rows can wrap independently when the class, subjects or font size change.
+    const place = () => {
+      glass.style.top = to.offsetTop + 'px'
+      glass.style.height = to.offsetHeight + 'px'
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    for (const row of rows) observer.observe(row)
+
+    let move
+    if (!reduce) {
+      const center = row => row.offsetTop + row.offsetHeight / 2
+      const dy = from ? center(from) - center(to) : -to.offsetHeight / 2
+      const stretch = from ? from.offsetHeight / to.offsetHeight : .08
+      // The leading edge reaches the next row first, then the trailing edge catches up.
+      move = glass.animate([
+        { transform: `translateY(${dy}px) scale(${from ? 1 : .65}, ${stretch})`, opacity: from ? 1 : 0 },
+        { transform: `translateY(${dy * .46}px) scale(.96, ${from ? 1.46 : .85})`, opacity: 1, offset: .34 },
+        { transform: `translateY(${-Math.sign(dy) * 4}px) scale(1.012, 1.07)`, offset: .67 },
+        { transform: 'translateY(0) scale(1, 1)' }
+      ], { duration: 560, easing: 'cubic-bezier(.32,0,.2,1)' })
+    }
+    return () => {
+      observer.disconnect()
+      move?.cancel()
+    }
+  }, [list, current])
+  return lens
+}
+
 function Timetable({ date, offset, changeDay, times, current, names, className }) {
   const label = ['今日', '明日'][offset] ??
     (offset === -1 ? '昨日' : `${date.getMonth()+1}/${date.getDate()} (${WEEKDAYS[date.getDay()]})`)
   const list = useRef(null)
+  const lens = useLessonLens(list, current)
   const day = date.getTime()
   const content = JSON.stringify([className, times, names])
   const previous = useRef({ day, content, current })
@@ -180,16 +235,22 @@ function Timetable({ date, offset, changeDay, times, current, names, className }
           </GlassButtonGroupItem>
         </GlassButtonGroup>
       </header>
-      <ol ref={list} className={names.some(Boolean) ? 'has-subjects' : ''}>
-        {times.map(([start, end], i) => (
-          <li key={i} aria-current={current === i ? 'time' : undefined}>
-            <span className="period">{i + 1}<span>限</span></span>
-            <span className="subject">{names[i]}</span>
-            {current === i && <span className="live" aria-hidden="true"><i/><i/><i/><i/></span>}
-            <span className="range"><time>{start}</time><span>–</span><time>{end}</time></span>
-          </li>
-        ))}
-      </ol>
+      <div className="lesson-track">
+        <div ref={lens} className="lesson-lens" data-glass-host="" data-active={current >= 0} aria-hidden="true">
+          <GlassLayer material="clear" swell={false} tint={.17} optics={lessonOptics}
+            backdrop=".lesson-track" except="ol" />
+        </div>
+        <ol ref={list} className={names.some(Boolean) ? 'has-subjects' : ''}>
+          {times.map(([start, end], i) => (
+            <li key={i} aria-current={current === i ? 'time' : undefined}>
+              <span className="period">{i + 1}<span>限</span></span>
+              <span className="subject">{names[i]}</span>
+              {current === i && <span className="live" aria-hidden="true"><i/><i/><i/><i/></span>}
+              <span className="range"><time>{start}</time><span>–</span><time>{end}</time></span>
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   )
 }

@@ -1,6 +1,6 @@
 // Store only this app's shell. Class schedules are handled separately by the app.
-const CACHE = 'newtab-original-shell-clock-5'
-const files = ['./', './index.html', './app.js?v=5', './style.css?v=5', './icon.svg', './assets/inter.woff2']
+const CACHE = 'newtab-original-shell-clock-6'
+const files = ['./', './index.html', './app.js?v=6', './style.css?v=6', './icon.svg', './assets/inter.woff2']
 const urls = new Set(files.map(file => new URL(file, self.location.href).href))
 
 self.addEventListener('install', event => {
