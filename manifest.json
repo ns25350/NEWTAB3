@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NewTab — 時刻と時間割",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "現在時刻と授業の時間割を、新しいタブに表示します。",
   "chrome_url_overrides": { "newtab": "index.html" },
   "host_permissions": ["https://johou7-275be-default-rtdb.firebaseio.com/*"]

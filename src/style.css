@@ -93,22 +93,10 @@ main {
   background: currentColor;
   aspect-ratio: 1;
 }
-.seconds {
-  width: 92%;
-  display: flex;
-  gap: 3cqw;
-  align-items: center;
-  font-size: max(1rem, 4.4cqw);
-  line-height: 1;
-  font-weight: 540;
-  letter-spacing: -.04em;
-}
-.second-value { display: flex }
 .digit { position: relative; display: block }
 .digit > span { display: block }
 @media (prefers-reduced-motion: no-preference) {
   .digits { --softness: .065em; --duration: 380ms }
-  .second-value { --softness: .15em; --duration: 250ms }
   .digit[data-from]::before {
     content: attr(data-from);
     position: absolute;
@@ -132,7 +120,7 @@ main {
   100% { opacity: 1; filter: blur(0); transform: translateY(0) scale(1) }
 }
 .scale {
-  flex: 1;
+  width: 92%;
   display: flex;
   justify-content: space-between;
   height: 4.5cqw;

@@ -53,15 +53,19 @@ async function checkMotion(page) {
   const advance = async (time, changes) => {
     await page.clock.setFixedTime(new Date('2026-09-07T' + time + '+09:00'))
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await page.waitForFunction(t => document.querySelector('.digits').dateTime === t, time)
+    assert.equal(await page.locator('.seconds').textContent(), '')
+    assert.equal(await page.locator('.scale .past').count(), Number(time.slice(-2)))
+    assert.equal(await page.locator(".scale i").nth(Number(time.slice(-2))).getAttribute("class"), "needle")
     await page.waitForFunction(n => window.changedDigits.length >= n, changes.length)
     assert.deepEqual(await page.evaluate(() => window.changedDigits.splice(0).sort()), changes.sort())
-    assert.equal(await page.locator('.digits').getAttribute('datetime'), time)
   }
-  await advance('10:26:38', ['78'])
-  await advance('10:27:00', ['67', '30', '80'])
+  await advance('10:26:38', [])
+  await advance('10:26:59', [])
+  await advance('10:27:00', ['67'])
   await advance('11:00:00', ['01', '20', '70'])
   await page.locator('.digit[data-from]').first().waitFor({ state:'detached' })
-  pass('Hour, minute and second changes dissolve only the digits that change')
+  pass('Seconds advance and wrap on the scale alone, with blur reserved for changed hour and minute digits')
 
   const rows = await page.evaluate(async () => {
     const next = document.querySelector('[aria-label="次の日"]')

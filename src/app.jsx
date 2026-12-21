@@ -106,8 +106,7 @@ function Clock({ seconds }) {
   const now = useClock(seconds ? 1000 : 60000)
   const s = now.getSeconds()
   const time = hhmm(now)
-  const second = two(s)
-  const value = seconds ? time + ':' + second : time
+  const value = seconds ? time + ':' + two(s) : time
   return (
     <section className="clock" aria-label="現在時刻">
       <p className="date">
@@ -118,12 +117,9 @@ function Clock({ seconds }) {
         <span className="colon">:</span>
         <Digit value={time[3]} /><Digit value={time[4]} />
       </time>
-      {seconds && <div className="seconds" aria-hidden="true">
-        <div className="scale">
-          {Array.from({ length: 60 }, (_, i) =>
-            <i key={i} className={i === s ? 'needle' : i < s ? 'past' : ''} />)}
-        </div>
-        <span className="second-value"><Digit value={second[0]} /><Digit value={second[1]} /></span>
+      {seconds && <div className="seconds scale" aria-hidden="true">
+        {Array.from({ length: 60 }, (_, i) =>
+          <i key={i} className={i === s ? 'needle' : i < s ? 'past' : ''} />)}
       </div>}
     </section>
   )
@@ -204,7 +200,7 @@ function Menu({ settings, update, open, status, source, refresh }) {
           </GlassMenuItem>
           <GlassMenuCheckboxItem value="seconds" checked={settings.seconds}
             onCheckedChange={seconds => update({ ...settings, seconds })}>
-            <HugeiconsIcon icon={Clock01Icon} />秒を表示
+            <HugeiconsIcon icon={Clock01Icon} />秒の目盛りを表示
           </GlassMenuCheckboxItem>
           <GlassMenuSeparator />
           <GlassMenuItem onSelect={refresh} disabled={status === 'loading'}>
